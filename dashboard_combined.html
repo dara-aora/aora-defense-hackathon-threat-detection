@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BioSensor Unified Threat System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=DM+Sans:wght@300;400;500;600&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#080b0e;--bg2:#0e1318;--bg3:#141a20;--bg4:#1a2128;--bg5:#1f2830;
+  --b1:rgba(255,255,255,.07);--b2:rgba(255,255,255,.13);
+  --tx:#b8ccd8;--tx2:#607888;--tx3:#3a5060;
+  --green:#00e87a;--amber:#ffb020;--red:#ff3b3b;--blue:#2196f3;
+  --purple:#a259ff;--orange:#ff8020;
+  --mono:'Share Tech Mono',monospace;--sans:'DM Sans',sans-serif;
+}
+html,body{height:100%;background:var(--bg);color:var(--tx);font-family:var(--sans);font-size:13px;overflow:hidden}
+
+/* ── Layout ─────────────────────────────────────────────────── */
+.shell{display:grid;grid-template-rows:48px 1fr 56px 64px;height:100vh}
+.hdr{background:var(--bg2);border-bottom:1px solid var(--b1);padding:0 16px;display:flex;align-items:center;justify-content:space-between}
+.hdr-logo{font-family:var(--mono);font-size:13px;color:var(--green);letter-spacing:3px}
+.hdr-right{display:flex;align-items:center;gap:10px}
+.badge{font-family:var(--mono);font-size:10px;background:var(--bg3);border:1px solid var(--b2);padding:3px 9px;border-radius:3px;color:var(--tx2)}
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--amber)}
+.status-dot.ok{background:var(--green);animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.status-txt{font-family:var(--mono);font-size:11px;color:var(--tx2)}
+
+.panels{display:grid;grid-template-columns:320px 1fr 280px;overflow:hidden}
+.panel{border-right:1px solid var(--b1);overflow-y:auto;overflow-x:hidden}
+.panel:last-child{border-right:none}
+
+/* ── Shared section styles ──────────────────────────────────── */
+.sec{padding:10px 14px;border-bottom:1px solid var(--b1)}
+.lbl{font-family:var(--mono);font-size:9px;color:var(--tx3);letter-spacing:2px;margin-bottom:7px;text-transform:uppercase}
+
+/* ── Personal panel ─────────────────────────────────────────── */
+.state-card{padding:12px 14px;border-bottom:1px solid var(--b1)}
+.state-row{display:flex;align-items:center;gap:12px}
+.state-icon{width:52px;height:52px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:20px;font-weight:700;border:1px solid;flex-shrink:0;transition:all .4s}
+.state-info{flex:1}
+.state-name{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.5px;transition:color .4s;margin-bottom:3px}
+.state-eta{font-size:11px;color:var(--tx2);margin-bottom:6px}
+.bar-track{height:5px;background:var(--bg4);border-radius:3px;overflow:hidden}
+.bar-fill{height:100%;border-radius:3px;transition:width .6s,background .4s}
+.state-meta{font-family:var(--mono);font-size:10px;color:var(--tx3);margin-top:4px}
+
+.pag-row{display:flex;align-items:center;gap:8px;padding:5px 14px;border-bottom:1px solid var(--b1);font-family:var(--mono);font-size:10px}
+.pag-label{color:var(--tx3);flex:1}
+.pag-bar{flex:1;height:4px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.pag-fill{height:100%;background:var(--purple);border-radius:2px;transition:width .4s}
+.pag-val{color:var(--purple);min-width:32px;text-align:right}
+
+.inds{padding:8px 14px;border-bottom:1px solid var(--b1)}
+.ind{display:flex;align-items:flex-start;gap:6px;font-size:11px;color:var(--tx2);margin-bottom:5px}
+.ind-dot{width:4px;height:4px;border-radius:50%;flex-shrink:0;margin-top:4px}
+
+.wave-wrap{position:relative;height:64px;background:var(--bg3);border-radius:4px;overflow:hidden;margin-top:6px}
+canvas.wave{position:absolute;top:0;left:0;width:100%;height:100%}
+
+.bands-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.brow{background:var(--bg3);border-radius:3px;padding:5px 7px}
+.brow-name{font-family:var(--mono);font-size:9px;font-weight:600;margin-bottom:3px}
+.brow-bars{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.bbar{height:11px;background:var(--bg4);border-radius:2px;overflow:hidden;position:relative}
+.bbar-fill{height:100%;border-radius:2px;transition:width .5s}
+.bbar-v{position:absolute;right:3px;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:8px}
+
+.feat-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}
+.feat{background:var(--bg3);border-radius:4px;padding:6px 8px;border:1px solid var(--b1)}
+.feat-n{font-size:9px;color:var(--tx3);margin-bottom:2px}
+.feat-v{font-family:var(--mono);font-size:15px;font-weight:600;transition:color .3s}
+.feat-s{font-size:9px;color:var(--tx3)}
+
+.traj-wrap{height:52px;position:relative}
+canvas#traj{width:100%;height:100%;display:block}
+
+/* ── Centre: BeeHive map ─────────────────────────────────────── */
+.hive-panel{display:flex;flex-direction:column;background:var(--bg)}
+.hive-header{padding:10px 16px;border-bottom:1px solid var(--b1);background:var(--bg2);display:flex;align-items:center;justify-content:space-between}
+.colony-state{font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:1px;transition:color .4s}
+.colony-meta{font-family:var(--mono);font-size:10px;color:var(--tx2)}
+.hive-map-wrap{flex:1;position:relative;overflow:hidden}
+canvas#hiveMap{width:100%;height:100%;display:block}
+.hive-stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--b1)}
+.hstat{padding:8px 12px;border-right:1px solid var(--b1);text-align:center}
+.hstat:last-child{border-right:none}
+.hstat-v{font-family:var(--mono);font-size:16px;font-weight:600}
+.hstat-l{font-size:9px;color:var(--tx3);font-family:var(--mono)}
+.dance-log{padding:8px 14px;border-top:1px solid var(--b1);max-height:90px;overflow-y:auto}
+.dance-entry{font-family:var(--mono);font-size:10px;color:var(--tx2);border-bottom:1px solid var(--b1);padding:3px 0;display:flex;gap:8px}
+.dance-ts{color:var(--tx3);flex-shrink:0}
+.dance-msg{flex:1}
+
+/* ── Right: Squad + action ──────────────────────────────────── */
+.squad-item{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--b1)}
+.squad-item:last-child{border-bottom:none}
+.squad-name{font-family:var(--mono);font-size:10px;color:var(--tx2);width:72px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis}
+.squad-bar-wrap{flex:1;height:8px;background:var(--bg4);border-radius:4px;overflow:hidden}
+.squad-bar-fill{height:100%;border-radius:4px;transition:width .5s,background .4s}
+.squad-lvl{font-family:var(--mono);font-size:10px;color:var(--tx2);min-width:28px;text-align:right}
+.squad-coll{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid var(--b1)}
+.squad-coll-label{font-family:var(--mono);font-size:9px;color:var(--tx3);flex:1}
+.squad-coll-val{font-family:var(--mono);font-size:14px;font-weight:600;transition:color .4s}
+
+/* ── Action banner ───────────────────────────────────────────── */
+.action-strip{border-top:1px solid var(--b1);display:flex;align-items:center;padding:0 16px;gap:14px;transition:background .5s}
+.action-icon{font-family:var(--mono);font-size:22px;font-weight:700;flex-shrink:0;transition:color .4s}
+.action-label{font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:1px;transition:color .4s}
+.action-orders{flex:1;overflow:hidden}
+.order-scroll{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;padding:4px 0}
+.order-item{font-size:11px;color:var(--tx2);white-space:nowrap;padding:2px 8px;border-radius:3px;background:rgba(255,255,255,.04);flex-shrink:0}
+.order-item.primary{color:var(--tx);background:rgba(255,255,255,.08)}
+
+/* ── Alerts strip ─────────────────────────────────────────────── */
+.alert-strip{background:var(--bg2);border-top:1px solid var(--b1);padding:4px 16px;display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:10px;overflow:hidden}
+.alert-label{color:var(--tx3);letter-spacing:2px;flex-shrink:0}
+.alert-scroll{flex:1;overflow:hidden;white-space:nowrap}
+.alert-text{display:inline-block;animation:scroll-left 20s linear infinite;color:var(--tx2)}
+@keyframes scroll-left{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}
+
+/* ── Overlays ─────────────────────────────────────────────────── */
+#waitOverlay{position:fixed;inset:0;background:rgba(8,11,14,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:100}
+#waitOverlay.hidden{display:none}
+.wait-logo{font-family:var(--mono);font-size:24px;color:var(--green);letter-spacing:4px}
+.wait-sub{font-family:var(--mono);font-size:11px;color:var(--tx2);text-align:center;line-height:2}
+.wait-code{font-family:var(--mono);font-size:11px;background:var(--bg3);border:1px solid var(--b2);padding:12px 18px;border-radius:5px;color:var(--green);line-height:2.2;text-align:left}
+.wait-btns{display:flex;gap:10px}
+.btn{font-family:var(--mono);font-size:11px;border:1px solid var(--b2);background:transparent;color:var(--tx2);padding:7px 16px;border-radius:4px;cursor:pointer;transition:all .2s}
+.btn:hover{background:var(--bg4);color:var(--tx);border-color:var(--tx3)}
+.btn.primary{border-color:var(--green);color:var(--green)}
+.btn.primary:hover{background:rgba(0,232,122,.1)}
+
+#calOverlay{position:fixed;inset:0;background:rgba(8,11,14,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:100}
+#calOverlay.hidden{display:none}
+.cal-title{font-family:var(--mono);font-size:16px;color:var(--green);letter-spacing:3px}
+.cal-inst{font-family:var(--mono);font-size:12px;color:var(--tx2);text-align:center;line-height:2}
+.cal-bar-t{width:260px;height:4px;background:var(--bg4);border-radius:2px}
+.cal-bar-f{height:100%;background:var(--green);border-radius:2px;transition:width .5s}
+.cal-pct{font-family:var(--mono);font-size:10px;color:var(--tx3)}
+</style>
+</head>
+<body>
+
+<!-- Wait overlay -->
+<div id="waitOverlay">
+  <div class="wait-logo">BIO-THREAT SYSTEM</div>
+  <div class="wait-sub">3-Layer Detection · Personal → Squad → Area<br>Awaiting backend connection…</div>
+  <div class="wait-code">
+    python combined_system.py --demo        ← full simulation (no hardware)<br>
+    python combined_system.py --synthetic   ← EEG simulated, solo<br>
+    python combined_system.py               ← OpenBCI Ganglion (native BLE)
+  </div>
+  <div class="wait-btns">
+    <button class="btn primary" onclick="socket.emit('cmd_demo')">▶ Launch Demo</button>
+    <button class="btn" onclick="socket.emit('cmd_synthetic')">Synthetic EEG</button>
+    <button class="btn" onclick="socket.emit('cmd_connect')">Connect Ganglion</button>
+  </div>
+</div>
+
+<!-- Calibration overlay -->
+<div id="calOverlay" class="hidden">
+  <div class="cal-title">CALIBRATING</div>
+  <div class="cal-inst">Sit still · eyes open · breathe normally<br>Building your personal baseline — 30 seconds</div>
+  <div class="cal-bar-t"><div class="cal-bar-f" id="calBar" style="width:0%"></div></div>
+  <div class="cal-pct" id="calPct">0%</div>
+</div>
+
+<div class="shell">
+
+<!-- Header -->
+<header class="hdr">
+  <div style="display:flex;align-items:center;gap:10px">
+    <div class="status-dot" id="sdot"></div>
+    <div class="hdr-logo">BIO-THREAT</div>
+  </div>
+  <div class="hdr-right">
+    <div class="badge">Ganglion · 200Hz</div>
+    <div class="badge">TP9 · TP10</div>
+    <div class="badge" id="aiBadge" style="color:var(--tx3)">RULE-BASED</div>
+    <div class="badge" id="hiveBadge" style="color:var(--amber)">HIVE: INIT</div>
+    <div class="status-dot" id="dot2"></div>
+    <span class="status-txt" id="stxt">waiting</span>
+  </div>
+</header>
+
+<!-- Three panels -->
+<div class="panels">
+
+<!-- ── LEFT: Personal ─────────────────────────────────── -->
+<div class="panel" id="panelPersonal">
+
+  <div class="state-card">
+    <div class="lbl" style="margin-bottom:8px">PERSONAL · RAT FEAR CIRCUIT</div>
+    <div class="state-row">
+      <div class="state-icon" id="sIcon">✓</div>
+      <div class="state-info">
+        <div class="state-name" id="sName">SAFE</div>
+        <div class="state-eta" id="sEta">Awaiting signal…</div>
+        <div class="bar-track"><div class="bar-fill" id="sBar" style="width:5%;background:var(--green)"></div></div>
+        <div class="state-meta" id="sMeta">Level — · Confidence —</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pag-row">
+    <span class="pag-label">PAG pre-conscious</span>
+    <div class="pag-bar"><div class="pag-fill" id="pagFill" style="width:0%"></div></div>
+    <span class="pag-val" id="pagVal">0%</span>
+  </div>
+
+  <div class="inds">
+    <div class="lbl">Indicators</div>
+    <div id="indList"></div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">EEG — TP9 (L) · TP10 (R)</div>
+    <div class="wave-wrap">
+      <canvas class="wave" id="waveL" height="64"></canvas>
+      <canvas class="wave" id="waveR" height="64" style="opacity:.55"></canvas>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">Band Power</div>
+    <div class="bands-grid" id="bandsGrid"></div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">Key Features</div>
+    <div class="feat-grid" id="featGrid"></div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">Alpha Trajectory — 60s</div>
+    <div class="traj-wrap"><canvas id="traj" height="52"></canvas></div>
+  </div>
+
+</div>
+
+<!-- ── CENTRE: BeeHive map ─────────────────────────────── -->
+<div class="hive-panel">
+  <div class="hive-header">
+    <div>
+      <div class="lbl" style="margin-bottom:4px">BEEHIVE INTELLIGENCE · AREA DETECTION</div>
+      <div class="colony-state" id="colonyState">FORAGING</div>
+    </div>
+    <div style="text-align:right">
+      <div class="colony-meta" id="colonyMeta">Nodes: 0 · Alarmed: 0</div>
+      <div class="colony-meta" id="threatBearing" style="margin-top:3px">Bearing: —</div>
+    </div>
+  </div>
+  <div class="hive-map-wrap">
+    <canvas id="hiveMap"></canvas>
+  </div>
+  <div class="hive-stats">
+    <div class="hstat"><div class="hstat-v" id="hsAlarm" style="color:var(--green)">0%</div><div class="hstat-l">Colony Alarm</div></div>
+    <div class="hstat"><div class="hstat-v" id="hsNodes">0</div><div class="hstat-l">Nodes</div></div>
+    <div class="hstat"><div class="hstat-v" id="hsAlarmed" style="color:var(--amber)">0</div><div class="hstat-l">Alarmed</div></div>
+    <div class="hstat"><div class="hstat-v" id="hsDist">—</div><div class="hstat-l">Dist km</div></div>
+  </div>
+  <div class="dance-log">
+    <div class="lbl">Waggle Dance Log</div>
+    <div id="danceLog"></div>
+  </div>
+</div>
+
+<!-- ── RIGHT: Squad + collective ──────────────────────── -->
+<div class="panel">
+
+  <div class="sec">
+    <div class="lbl">Squad Collective · Alarm Pheromone</div>
+    <div class="squad-coll">
+      <span class="squad-coll-label">Collective signal</span>
+      <div style="flex:1;height:6px;background:var(--bg4);border-radius:3px;overflow:hidden">
+        <div id="sCollBar" style="height:100%;border-radius:3px;background:var(--green);transition:width .6s,background .4s;width:5%"></div>
+      </div>
+      <span class="squad-coll-val" id="sCollVal" style="color:var(--green)">5%</span>
+    </div>
+    <div style="font-family:var(--mono);font-size:10px;color:var(--tx3);margin-bottom:8px" id="sAbove">0 members above threshold</div>
+    <div id="squadRoster"></div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">Colony Alarm History</div>
+    <canvas id="alarmChart" height="60" style="width:100%;display:block;background:var(--bg3);border-radius:4px;margin-top:4px"></canvas>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">Node Map (bearing/distance)</div>
+    <canvas id="nodeMap" height="180" style="width:100%;display:block;background:var(--bg3);border-radius:4px;margin-top:4px"></canvas>
+  </div>
+
+</div>
+</div>
+
+<!-- Action strip -->
+<div class="action-strip" id="actionStrip">
+  <div class="action-icon" id="actionIcon">✓</div>
+  <div>
+    <div class="action-label" id="actionLabel">NORMAL</div>
+    <div style="font-size:10px;color:var(--tx3);font-family:var(--mono)" id="actionSub">All systems nominal</div>
+  </div>
+  <div class="action-orders">
+    <div class="order-scroll" id="orderScroll"></div>
+  </div>
+</div>
+
+<!-- Alert ticker -->
+<div class="alert-strip">
+  <div class="alert-label">SIG</div>
+  <div class="alert-scroll"><span class="alert-text" id="alertText">Awaiting signal…</span></div>
+</div>
+
+</div><!-- shell -->
+
+<script>
+// ── Socket ──────────────────────────────────────────────────────────────
+const socket = io({transports:['websocket','polling']});
+let calStart = null;
+let trajHist = [];
+let wHistL = new Array(400).fill(0), wHistR = new Array(400).fill(0);
+let alarmHist = new Array(60).fill(0);
+let lastNodes = [];
+let lastDances = [];
+let tick = 0;
+
+const BAND_COLORS = {delta:'#3a5568',theta:'#a259ff',alpha:'#00e87a',beta:'#ffb020',high_beta:'#ff8020',gamma:'#ff6b6b'};
+const BAND_NAMES  = ['delta','theta','alpha','beta','high_beta','gamma'];
+
+socket.on('connect', () => {
+  document.getElementById('waitOverlay').classList.add('hidden');
+  setStatus('connected','var(--green)','ok');
+});
+socket.on('disconnect', () => {
+  document.getElementById('waitOverlay').classList.remove('hidden');
+  setStatus('disconnected','var(--red)','');
+});
+socket.on('update', onUpdate);
+
+function onUpdate(d) {
+  if (d.status === 'calibrating') {
+    document.getElementById('calOverlay').classList.remove('hidden');
+    if (!calStart) calStart = Date.now();
+    const pct = Math.min(100, ((Date.now()-calStart)/30000)*100);
+    document.getElementById('calBar').style.width = pct.toFixed(0)+'%';
+    document.getElementById('calPct').textContent = pct.toFixed(0)+'%';
+    return;
+  }
+  document.getElementById('calOverlay').classList.add('hidden');
+  calStart = null;
+  setStatus('running','var(--green)','ok');
+
+  if (d.ai_active) {
+    document.getElementById('aiBadge').textContent = 'AI ACTIVE';
+    document.getElementById('aiBadge').style.color = 'var(--green)';
+  }
+
+  if (d.personal) updatePersonal(d.personal);
+  if (d.squad)    updateSquad(d.squad);
+  if (d.hive)     updateHive(d.hive);
+  if (d.action)   updateAction(d.action);
+
+  tick++;
+  if (tick % 2 === 0 && wHistL.length > 10) drawWaves();
+}
+
+// ── Personal ────────────────────────────────────────────────────────────
+function updatePersonal(p) {
+  const col = p.color || '#00e87a';
+  set('sIcon', p.icon || '✓', {color:col, background:col+'18', borderColor:col+'55'});
+  set('sName', p.state, {color:col});
+  set('sEta',  p.eta ? `ETA ~${p.eta}s` : 'All indicators nominal');
+  document.getElementById('sBar').style.width  = (p.level*100).toFixed(0)+'%';
+  document.getElementById('sBar').style.background = col;
+  set('sMeta', `Level: ${(p.level*100).toFixed(0)}% · Conf: ${(p.confidence*100).toFixed(0)}%`);
+
+  const pagPct = (p.pag*100).toFixed(0);
+  document.getElementById('pagFill').style.width = pagPct+'%';
+  set('pagVal', pagPct+'%', {color: p.pag > 0.6 ? 'var(--red)' : p.pag > 0.4 ? 'var(--amber)' : 'var(--purple)'});
+
+  const dotCol = p.level > 0.6 ? 'var(--red)' : p.level > 0.25 ? 'var(--amber)' : 'var(--green)';
+  document.getElementById('indList').innerHTML = (p.indicators||[]).map(i =>
+    `<div class="ind"><div class="ind-dot" style="background:${dotCol}"></div><span>${i}</span></div>`
+  ).join('');
+
+  if (p.bands) updateBands(p.bands);
+  if (p.feats) updateFeats(p.feats, p.level);
+  if (p.alpha_history) updateTraj(p.alpha_history);
+
+  // Push to waveform
+  const ampL = Math.sqrt((p.bands?.alpha_l||.01) + (p.bands?.beta_l||.01) + (p.bands?.theta_l||.01)) * 45 + 6;
+  const ampR = Math.sqrt((p.bands?.alpha_r||.01) + (p.bands?.beta_r||.01) + (p.bands?.theta_r||.01)) * 42 + 6;
+  const t = Date.now()/250;
+  for(let i=0;i<6;i++){
+    wHistL.push(Math.sin((t+i)*.9)*ampL*.6 + Math.sin((t+i)*2.5)*ampL*.2 + (Math.random()-.5)*ampL*.25);
+    wHistR.push(Math.sin((t+i)*.9+.4)*ampR*.6 + Math.sin((t+i)*2.6)*ampR*.2 + (Math.random()-.5)*ampR*.25);
+  }
+  if (wHistL.length > 600) { wHistL=wHistL.slice(-500); wHistR=wHistR.slice(-500); }
+}
+
+function updateBands(b) {
+  const bands = ['delta','theta','alpha','beta'];
+  const maxL = Math.max(...bands.map(n=>b[n+'_l']||0), 1e-9);
+  const maxR = Math.max(...bands.map(n=>b[n+'_r']||0), 1e-9);
+  document.getElementById('bandsGrid').innerHTML = bands.map(n => {
+    const lp = ((b[n+'_l']||0)/maxL*100).toFixed(0);
+    const rp = ((b[n+'_r']||0)/maxR*100).toFixed(0);
+    const c  = BAND_COLORS[n];
+    return `<div class="brow">
+      <div class="brow-name" style="color:${c}">${n.toUpperCase().slice(0,3)}</div>
+      <div class="brow-bars">
+        <div class="bbar"><div class="bbar-fill" style="width:${lp}%;background:${c}bb"></div><span class="bbar-v" style="color:${c}99">${lp}</span></div>
+        <div class="bbar"><div class="bbar-fill" style="width:${rp}%;background:${c}77"></div><span class="bbar-v" style="color:${c}66">${rp}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateFeats(f, level) {
+  const items = [
+    {n:'θ/α ratio',   v:f.theta_alpha.toFixed(2), s:'fatigue>1.2',  c: f.theta_alpha>1.8?'var(--red)':f.theta_alpha>1.2?'var(--amber)':'var(--green)'},
+    {n:'α asymmetry', v:f.alpha_asym.toFixed(3),  s:'neg=fear',     c: f.alpha_asym<-.5?'var(--red)':f.alpha_asym<-.3?'var(--amber)':'var(--tx)'},
+    {n:'β/α ratio',   v:f.beta_alpha.toFixed(2),  s:'stress>2.0',   c: f.beta_alpha>2?'var(--red)':f.beta_alpha>1.5?'var(--amber)':'var(--tx)'},
+    {n:'α coherence', v:f.coherence.toFixed(2),   s:'sync 0–1',     c: f.coherence>.85?'var(--purple)':f.coherence<.25?'var(--amber)':'var(--green)'},
+    {n:'SEF 95%',     v:f.sef95.toFixed(0)+'Hz',  s:'spectral edge',c:'var(--tx)'},
+    {n:'α trend',     v:(f.trend*1000).toFixed(2)+'‰',s:'slope/s', c: f.trend>.001?'var(--amber)':f.trend<-.001?'var(--blue)':'var(--tx)'},
+  ];
+  document.getElementById('featGrid').innerHTML = items.map(i =>
+    `<div class="feat"><div class="feat-n">${i.n}</div><div class="feat-v" style="color:${i.c}">${i.v}</div><div class="feat-s">${i.s}</div></div>`
+  ).join('');
+}
+
+function updateTraj(hist) {
+  trajHist = hist.slice(-60);
+  const c = document.getElementById('traj');
+  const W = c.parentElement.offsetWidth; const H = 52;
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  if (trajHist.length < 2) return;
+  const mn = Math.min(...trajHist)-.005, mx = Math.max(...trajHist)+.005;
+  const toY = v => (H-3) - ((v-mn)/(mx-mn))*(H-6);
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'#00e87a28'); grad.addColorStop(1,'#00e87a00');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  trajHist.forEach((v,i)=>{const x=(i/(trajHist.length-1))*W;i===0?ctx.moveTo(x,toY(v)):ctx.lineTo(x,toY(v));});
+  ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#00e87a';ctx.lineWidth=1.5;ctx.beginPath();
+  trajHist.forEach((v,i)=>{const x=(i/(trajHist.length-1))*W;i===0?ctx.moveTo(x,toY(v)):ctx.lineTo(x,toY(v));});
+  ctx.stroke();
+}
+
+// ── Waves ────────────────────────────────────────────────────────────────
+function drawWaves() {
+  ['waveL','waveR'].forEach((id,ci)=>{
+    const c = document.getElementById(id);
+    const W = c.parentElement.offsetWidth; const H = 64;
+    c.width=W; c.height=H;
+    const ctx=c.getContext('2d');
+    ctx.clearRect(0,0,W,H);
+    const hist = ci===0?wHistL:wHistR;
+    const col  = ci===0?'#00e87a':'#a259ff';
+    ctx.strokeStyle=col; ctx.lineWidth=1;
+    ctx.beginPath();
+    hist.slice(-W).forEach((v,i)=>{const y=H/2-v*.45;i===0?ctx.moveTo(i,y):ctx.lineTo(i,y);});
+    ctx.stroke();
+  });
+}
+setInterval(()=>{ if(wHistL.length>10) drawWaves(); },50);
+
+// ── Squad ─────────────────────────────────────────────────────────────────
+function updateSquad(s) {
+  const col = s.level > 0.6 ? 'var(--red)' : s.level > 0.35 ? 'var(--amber)' : 'var(--green)';
+  document.getElementById('sCollBar').style.width = (s.level*100).toFixed(0)+'%';
+  document.getElementById('sCollBar').style.background = col;
+  set('sCollVal', (s.level*100).toFixed(0)+'%', {color:col});
+  set('sAbove', `${s.above} member${s.above!==1?'s':''} above threshold`);
+  document.getElementById('squadRoster').innerHTML = (s.roster||[]).map(m => {
+    const lv = m.level; const mc = lv>.6?'var(--red)':lv>.35?'var(--amber)':'var(--green)';
+    return `<div class="squad-item">
+      <span class="squad-name">${m.name}</span>
+      <div class="squad-bar-wrap"><div class="squad-bar-fill" style="width:${(lv*100).toFixed(0)}%;background:${mc}"></div></div>
+      <span class="squad-lvl">${(lv*100).toFixed(0)}%</span>
+    </div>`;
+  }).join('');
+}
+
+// ── BeeHive ───────────────────────────────────────────────────────────────
+const COLONY_COLORS = {
+  FORAGING:'#00e87a', SCOUT_ALERT:'#88cc00',
+  DEFENCE:'#ffb020',  MOBILISE:'#ff4444', EVACUATE:'#ff0000'
+};
+
+function updateHive(h) {
+  const col = COLONY_COLORS[h.colony_state] || '#00e87a';
+  set('colonyState', h.colony_state, {color:col});
+  set('colonyMeta', `Nodes: ${h.n_nodes} · Alarmed: ${h.n_alarmed}`);
+  document.getElementById('hiveBadge').textContent = 'HIVE: '+h.colony_state;
+  document.getElementById('hiveBadge').style.color = col;
+
+  if (h.threat_bearing !== null && h.threat_bearing !== undefined) {
+    const dirs=['N','NE','E','SE','S','SW','W','NW'];
+    const d = dirs[Math.round(h.threat_bearing/45)%8];
+    const dist = h.threat_distance ? ` · ${h.threat_distance.toFixed(1)}km` : '';
+    set('threatBearing', `Threat: ${h.threat_bearing.toFixed(0)}° ${d}${dist}`);
+  } else {
+    set('threatBearing','Bearing: —');
+  }
+
+  set('hsAlarm', (h.alarm_level*100).toFixed(0)+'%', {color:col});
+  set('hsNodes', h.n_nodes);
+  set('hsAlarmed', h.n_alarmed, {color: h.n_alarmed>0?'var(--amber)':'var(--tx)'});
+  set('hsDist', h.threat_distance ? h.threat_distance.toFixed(1) : '—');
+
+  alarmHist.push(h.alarm_level);
+  if (alarmHist.length > 60) alarmHist.shift();
+
+  if (h.nodes) { lastNodes = h.nodes; drawHiveMap(h); drawNodeMap(h); }
+  drawAlarmChart();
+
+  if (h.dance_log && h.dance_log.length) {
+    lastDances = h.dance_log;
+    document.getElementById('danceLog').innerHTML = [...h.dance_log].reverse().map(d => {
+      const t = new Date(d.ts*1000).toLocaleTimeString().slice(0,-3);
+      return `<div class="dance-entry"><span class="dance-ts">${t}</span><span class="dance-msg">${d.message}</span></div>`;
+    }).join('');
+  }
+}
+
+function drawHiveMap(h) {
+  const c = document.getElementById('hiveMap');
+  const W = c.offsetWidth; const H = c.offsetHeight;
+  if (!W||!H) return;
+  c.width=W; c.height=H;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+
+  // Draw hex grid — each hex = one node
+  const nodes = h.nodes || [];
+  const cols  = Math.ceil(Math.sqrt(nodes.length * 1.5)) + 1;
+  const hexR  = Math.min(W/(cols*2), 40);
+  const hexH  = hexR * Math.sqrt(3);
+
+  function hexPath(cx,cy,r){
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const a=Math.PI/3*i-Math.PI/6;
+      const x=cx+r*Math.cos(a), y=cy+r*Math.sin(a);
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    }
+    ctx.closePath();
+  }
+
+  // Position hexes in honeycomb grid
+  const positions = [];
+  let n = 0, row = 0;
+  while(n < nodes.length) {
+    const rowCount = row%2===0 ? cols : cols-1;
+    const xOff     = row%2===0 ? 0 : hexR*1.5;
+    for(let col=0;col<rowCount && n<nodes.length;col++,n++){
+      positions.push({
+        x: hexR + col*hexR*3 + xOff,
+        y: hexR + row*hexH*0.87,
+      });
+    }
+    row++;
+  }
+
+  nodes.forEach((node, i) => {
+    if (!positions[i]) return;
+    const {x, y} = positions[i];
+    const lv = node.danger;
+    const ph = node.pheromone;
+    const isAlarmed = node.state === 'alarmed';
+
+    // Pheromone glow
+    if (ph > 0.05) {
+      const grad = ctx.createRadialGradient(x,y,0,x,y,hexR*1.8);
+      const gCol = isAlarmed ? '#ff3b3b' : '#ffb020';
+      grad.addColorStop(0, gCol+(Math.floor(ph*60).toString(16).padStart(2,'0')));
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(x,y,hexR*1.8,0,Math.PI*2); ctx.fill();
+    }
+
+    // Hex body
+    hexPath(x, y, hexR-2);
+    const alpha = Math.floor(20 + lv*80).toString(16).padStart(2,'0');
+    const col   = lv>.7?'#ff3b3b': lv>.45?'#ffb020': lv>.2?'#88cc00':'#00e87a';
+    ctx.fillStyle   = col+alpha;
+    ctx.fill();
+    ctx.strokeStyle = col+(isAlarmed?'ff':'88');
+    ctx.lineWidth   = isAlarmed ? 2 : 1;
+    ctx.stroke();
+
+    // Danger bar inside hex
+    const barW  = (hexR-4)*2;
+    const barH2 = 5;
+    const barX  = x - barW/2;
+    const barY  = y + hexR*0.3;
+    ctx.fillStyle = '#ffffff18';
+    ctx.fillRect(barX, barY, barW, barH2);
+    ctx.fillStyle = col;
+    ctx.fillRect(barX, barY, barW*lv, barH2);
+
+    // Node name
+    ctx.fillStyle = '#b8ccd8cc';
+    ctx.font = `8px 'Share Tech Mono'`;
+    ctx.textAlign = 'center';
+    const name = (node.name||node.id).slice(0,8);
+    ctx.fillText(name, x, y-4);
+
+    // Alarm indicator
+    if (isAlarmed) {
+      ctx.fillStyle = '#ff3b3b';
+      ctx.font = '11px sans-serif';
+      ctx.fillText('!', x, y+8);
+    }
+  });
+
+  // Threat direction arrow
+  if (h.threat_bearing !== null && h.threat_bearing !== undefined) {
+    const cx = W/2, cy = H/2;
+    const ang = (h.threat_bearing - 90) * Math.PI/180;
+    const r2  = Math.min(W,H)*0.42;
+    const col = COLONY_COLORS[h.colony_state]||'#ffb020';
+    ctx.strokeStyle = col+'cc'; ctx.lineWidth = 2;
+    ctx.setLineDash([6,4]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(ang)*r2, cy + Math.sin(ang)*r2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Arrow head
+    const ax=cx+Math.cos(ang)*r2, ay=cy+Math.sin(ang)*r2;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax+Math.cos(ang+2.5)*10, ay+Math.sin(ang+2.5)*10);
+    ctx.lineTo(ax+Math.cos(ang-2.5)*10, ay+Math.sin(ang-2.5)*10);
+    ctx.closePath(); ctx.fill();
+    // Label
+    ctx.fillStyle = col; ctx.font = "10px 'Share Tech Mono'";
+    ctx.textAlign = 'center';
+    ctx.fillText(`THREAT ${h.threat_bearing.toFixed(0)}°`, ax, ay-14);
+  }
+}
+
+function drawNodeMap(h) {
+  const c = document.getElementById('nodeMap');
+  const W = c.offsetWidth; const H = 180;
+  c.width=W; c.height=H;
+  const ctx=c.getContext('2d'); ctx.clearRect(0,0,W,H);
+  const cx=W/2, cy=H/2;
+  const nodes=h.nodes||[];
+  if(!nodes.length) return;
+  const maxDist = Math.max(...nodes.map(n=>n.distance_km), 1);
+
+  // Rings
+  [.25,.5,.75,1].forEach(r=>{
+    ctx.strokeStyle='rgba(255,255,255,.06)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.arc(cx,cy,r*(Math.min(W,H)/2-10),0,Math.PI*2); ctx.stroke();
+  });
+  // N label
+  ctx.fillStyle='#3a5060'; ctx.font="9px 'Share Tech Mono'"; ctx.textAlign='center';
+  ctx.fillText('N',cx,12); ctx.fillText('S',cx,H-4); ctx.fillText('E',W-6,cy+4); ctx.fillText('W',6,cy+4);
+
+  nodes.forEach(node=>{
+    const ang = (node.bearing-90)*Math.PI/180;
+    const r   = (node.distance_km/maxDist)*(Math.min(W,H)/2-14);
+    const nx  = cx + Math.cos(ang)*r;
+    const ny  = cy + Math.sin(ang)*r;
+    const lv  = node.danger;
+    const col = lv>.7?'#ff3b3b':lv>.45?'#ffb020':lv>.15?'#88cc00':'#00e87a';
+    // Pheromone radius
+    if(node.pheromone > 0.1) {
+      ctx.beginPath(); ctx.arc(nx,ny,6+node.pheromone*12,0,Math.PI*2);
+      ctx.fillStyle=col+'22'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(nx,ny,4+lv*6,0,Math.PI*2);
+    ctx.fillStyle=col+(Math.floor(40+lv*215).toString(16).padStart(2,'0')); ctx.fill();
+    ctx.strokeStyle=col+'aa'; ctx.lineWidth=1; ctx.stroke();
+  });
+  // Self
+  ctx.beginPath(); ctx.arc(cx,cy,7,0,Math.PI*2);
+  ctx.fillStyle='#2196f3'; ctx.fill();
+  ctx.fillStyle='#fff'; ctx.font="8px 'Share Tech Mono'"; ctx.textAlign='center';
+  ctx.fillText('YOU',cx,cy+3);
+
+  // Threat arrow
+  if(h.threat_bearing!==null && h.threat_bearing!==undefined){
+    const ang=(h.threat_bearing-90)*Math.PI/180;
+    const ar=Math.min(W,H)/2-8;
+    const col=COLONY_COLORS[h.colony_state]||'#ffb020';
+    ctx.strokeStyle=col+'99'; ctx.lineWidth=1.5; ctx.setLineDash([4,3]);
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+Math.cos(ang)*ar,cy+Math.sin(ang)*ar); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function drawAlarmChart() {
+  const c=document.getElementById('alarmChart');
+  const W=c.offsetWidth; const H=60;
+  c.width=W; c.height=H;
+  const ctx=c.getContext('2d'); ctx.clearRect(0,0,W,H);
+  if(alarmHist.length<2) return;
+  const last=alarmHist[alarmHist.length-1];
+  const col=last>.7?'#ff3b3b':last>.4?'#ffb020':last>.15?'#88cc00':'#00e87a';
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,col+'40'); grad.addColorStop(1,col+'00');
+  ctx.fillStyle=grad; ctx.beginPath();
+  alarmHist.forEach((v,i)=>{const x=(i/(alarmHist.length-1))*W,y=(1-v)*(H-4)+2;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle=col; ctx.lineWidth=1.5; ctx.beginPath();
+  alarmHist.forEach((v,i)=>{const x=(i/(alarmHist.length-1))*W,y=(1-v)*(H-4)+2;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});
+  ctx.stroke();
+}
+
+// ── Action ────────────────────────────────────────────────────────────────
+function updateAction(a) {
+  const col=a.color||'#00e87a';
+  document.getElementById('actionStrip').style.background = a.bg||'#00e87a15';
+  set('actionIcon',  a.icon, {color:col});
+  set('actionLabel', a.action, {color:col});
+  const bearing = a.threat_bearing!=null
+    ? ` · Bearing ${a.threat_bearing.toFixed(0)}°`+(a.threat_distance?` / ${a.threat_distance.toFixed(1)}km`:'')
+    : '';
+  set('actionSub', a.action+bearing);
+
+  const orders = a.orders||[];
+  document.getElementById('orderScroll').innerHTML = orders.map((o,i)=>
+    `<div class="order-item${i===0?' primary':''}">${o}</div>`
+  ).join('');
+
+  // Alert ticker
+  document.getElementById('alertText').textContent =
+    `[${a.action}] ${orders.join(' · ')}`;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function set(id, text, style) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (text !== undefined) el.textContent = text;
+  if (style) Object.assign(el.style, style);
+}
+
+function setStatus(text, col, dotClass) {
+  set('stxt', text, {color:col});
+  ['sdot','dot2'].forEach(id=>{
+    const d=document.getElementById(id);
+    d.className='status-dot'+(dotClass?' '+dotClass:'');
+    d.style.background=col;
+  });
+}
+</script>
+</body>
+</html>
